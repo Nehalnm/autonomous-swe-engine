@@ -199,13 +199,13 @@ def evaluate_candidates_node(state: AgentGraphState, git_mgr: GitSandboxManager)
             git_mgr, runner, validator, cand, tried_hashes
         )
         results.append((passed, del_lines, cand, diff_text, trace))
-        logs.append(f"   ↳ {trace.splitlines()}")
+        logs.append(f"   ↳ {trace.splitlines()[0]}")
 
     # Filter passing candidates; pick the cleanest (fewest deleted lines)
-    winners = [r for r in results if r]
+    winners = [r for r in results if r[0]]
     if winners:
         winners.sort(key=lambda x: x[1])
-        _, _, best_cand, best_diff, win_msg = winners
+        _, _, best_cand, best_diff, win_msg = winners[0]
         # Re-apply winning patch permanently onto our fix branch and commit
         apply_candidate_patch(git_mgr.workspace_dir, best_cand)
         git_mgr.create_checkpoint(f"fix: verified patch via {best_cand.strategy_name}")
