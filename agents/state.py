@@ -47,6 +47,7 @@ class AgentGraphState(TypedDict):
     issue_description: str
     workspace_dir: str
     repo_map: str
+    ast_edges: List[tuple[str, str]]
     blast_radius_context: str
     file_contents_context: str
 

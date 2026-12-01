@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict, Generator, Tuple
 from langgraph.graph import END, StateGraph
 
 from agents.nodes import evaluate_candidates_node, generate_candidates_node, localize_node
@@ -42,15 +42,14 @@ def build_swe_graph(git_mgr: GitSandboxManager):
     return workflow.compile()
 
 
-def run_autonomous_swe_pipeline(
+def stream_autonomous_swe_pipeline(
     repo_url: str,
     issue_description: str,
     auto_create_pr: bool = False,
     max_iterations: int = MAX_HEAL_ITERATIONS,
-) -> Dict:
+) -> Generator[Tuple[str, Dict], None, None]:
     """
-    End-to-end entry point: sets up Git sandbox, executes cyclic LangGraph agents,
-    optionally opens a GitHub Draft PR, and cleans up safely.
+    Yields (active_node_name, current_state) in real time as LangGraph executes each step.
     """
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     branch_name = f"agent-fix/issue-{timestamp}"
@@ -60,11 +59,12 @@ def run_autonomous_swe_pipeline(
         workspace_dir = git_mgr.setup_workspace(branch_name=branch_name)
         app = build_swe_graph(git_mgr)
 
-        initial_state: AgentGraphState = {
+        state: AgentGraphState = {
             "repo_url": repo_url,
             "issue_description": issue_description,
             "workspace_dir": str(workspace_dir),
             "repo_map": "",
+            "ast_edges": [],
             "blast_radius_context": "",
             "file_contents_context": "",
             "localization": None,
@@ -80,11 +80,23 @@ def run_autonomous_swe_pipeline(
             "execution_logs": [f"🚀 [Sandbox] Cloned {repo_url} onto isolated branch `{branch_name}`"],
         }
 
-        final_state = app.invoke(initial_state)
+        yield ("localize", dict(state))
+
+        for event in app.stream(state, stream_mode="updates"):
+            for node_name, node_output in event.items():
+                state.update(node_output)
+                next_stage = (
+                    "generate_candidates"
+                    if node_name == "localize"
+                    else "evaluate_candidates"
+                    if node_name == "generate_candidates"
+                    else ("generate_candidates" if not state.get("test_passed") and state.get("iteration", 0) < max_iterations else "complete")
+                )
+                yield (next_stage, dict(state))
 
         pr_status = "Draft PR creation disabled."
-        if final_state.get("test_passed") and auto_create_pr and final_state.get("best_patch"):
-            best = final_state["best_patch"]
+        if state.get("test_passed") and auto_create_pr and state.get("best_patch"):
+            best = state["best_patch"]
             pr_ok, pr_msg = publish_draft_pr(
                 git_mgr=git_mgr,
                 github_token=GITHUB_TOKEN,
@@ -94,11 +106,29 @@ def run_autonomous_swe_pipeline(
                 explanation=best.explanation,
             )
             pr_status = f"Draft PR Created: {pr_msg}" if pr_ok else pr_msg
-            final_state["execution_logs"].append(f"🔗 [GitHub Publisher] {pr_status}")
+            state["execution_logs"].append(f"🔗 [GitHub Publisher] {pr_status}")
 
-        final_state["pr_status"] = pr_status
-        final_state["branch_name"] = branch_name
-        return final_state
+        state["pr_status"] = pr_status
+        state["branch_name"] = branch_name
+        yield ("finished", dict(state))
 
     finally:
         git_mgr.cleanup()
+
+
+def run_autonomous_swe_pipeline(
+    repo_url: str,
+    issue_description: str,
+    auto_create_pr: bool = False,
+    max_iterations: int = MAX_HEAL_ITERATIONS,
+) -> Dict:
+    """Synchronous wrapper for CLI scripts and tests."""
+    final_state: Dict = {}
+    for _, state in stream_autonomous_swe_pipeline(
+        repo_url=repo_url,
+        issue_description=issue_description,
+        auto_create_pr=auto_create_pr,
+        max_iterations=max_iterations,
+    ):
+        final_state = state
+    return final_state

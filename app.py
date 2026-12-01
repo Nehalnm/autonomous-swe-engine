@@ -2,12 +2,11 @@ import shutil
 import time
 import streamlit as st
 
-from agents.graph import run_autonomous_swe_pipeline
-from analysis.ast_graph import RepoASTGraph
+from agents.graph import stream_autonomous_swe_pipeline
+from config import GITHUB_TOKEN
 from sandbox.git_manager import _remove_readonly
 from sandbox.issue_fetcher import fetch_github_issue
 from sandbox.presets import PRESET_SCENARIOS, build_preset_repo
-from config import GITHUB_TOKEN
 
 st.set_page_config(
     page_title="Autonomous SWE Engine",
@@ -16,16 +15,83 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Subtle clean styling
+# Clean SaaS typography & spacing
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 2rem; padding-bottom: 2rem; max-width: 1150px; }
-    div[data-testid="stMetricValue"] { font-size: 1.4rem; }
+    .block-container { padding-top: 2rem; padding-bottom: 2.5rem; max-width: 1120px; }
+    div[data-testid="stMetricValue"] { font-size: 1.35rem; font-weight: 600; }
+    .stTabs [data-baseweb="tab-list"] { gap: 1.2rem; }
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+
+def render_pipeline_diagram(active_stage: str, passed: bool = False) -> str:
+    """Renders a horizontal LangGraph state machine highlighting the active node."""
+    stages = [
+        ("localize", "1. AST Explorer\\n& Blast Radius"),
+        ("generate_candidates", "2. Dual-Patcher\\nTournament (A vs B)"),
+        ("evaluate_candidates", "3. Guardrail &\\nPytest Judge"),
+        ("finished", "4. Verified Patch\\n& Draft PR"),
+    ]
+    dot = [
+        "digraph Pipeline {",
+        "  rankdir=LR;",
+        '  bgcolor="transparent";',
+        '  node [shape=box, style="rounded,filled", fontname="Inter,Arial", fontsize=11, margin="0.18,0.10", penwidth=1.5];',
+        '  edge [color="#64748b", penwidth=1.4];',
+    ]
+    for key, label in stages:
+        if active_stage == "finished" and key == "finished":
+            fill = "#dcfce7" if passed else "#fee2e2"
+            border = "#16a34a" if passed else "#dc2626"
+            font = "#14532d" if passed else "#7f1d1d"
+        elif key == active_stage:
+            fill = "#dbeafe"
+            border = "#2563eb"
+            font = "#1e3a8a"
+        else:
+            fill = "#f8fafc"
+            border = "#cbd5e1"
+            font = "#475569"
+        dot.append(f'  "{key}" [label="{label}", fillcolor="{fill}", color="{border}", fontcolor="{font}"];')
+
+    dot.append('  "localize" -> "generate_candidates";')
+    dot.append('  "generate_candidates" -> "evaluate_candidates";')
+    dot.append('  "evaluate_candidates" -> "generate_candidates" [label=" self-heal", style=dashed, fontsize=9, fontcolor="#64748b"];')
+    dot.append('  "evaluate_candidates" -> "finished";')
+    dot.append("}")
+    return "\n".join(dot)
+
+
+def render_ast_graph(edges: list, target_symbols: list) -> str:
+    """Renders a color-coded AST call graph highlighting target symbols vs callers."""
+    dot = [
+        "digraph AST {",
+        "  rankdir=LR;",
+        '  bgcolor="transparent";',
+        '  node [shape=box, style="rounded,filled", fontname="Inter,Arial", fontsize=11, margin="0.16,0.08"];',
+        '  edge [color="#64748b", penwidth=1.3];',
+    ]
+    nodes = set()
+    for src, dst in edges:
+        nodes.add(src)
+        nodes.add(dst)
+
+    for node in sorted(nodes):
+        sym = node.split("::")[-1]
+        if sym in target_symbols:
+            dot.append(f'  "{node}" [fillcolor="#fee2e2", color="#dc2626", fontcolor="#7f1d1d"];')
+        else:
+            dot.append(f'  "{node}" [fillcolor="#e0f2fe", color="#0284c7", fontcolor="#0c4a6e"];')
+
+    for src, dst in edges:
+        dot.append(f'  "{src}" -> "{dst}";')
+    dot.append("}")
+    return "\n".join(dot)
+
 
 # --- Header ---
 st.title("⚡ Autonomous SWE Engine")
@@ -84,7 +150,7 @@ else:
     )
 
 # --- Compact Collapsible Advanced Options ---
-with st.expander("⚙️ Sandbox & Guardrail Configuration", expanded=False):
+with st.expander("⚙️ Sandbox & Guardrail Settings", expanded=False):
     c_opt1, c_opt2 = st.columns(2)
     with c_opt1:
         max_iters = st.slider("Max Self-Heal Iterations", 1, 5, 3)
@@ -97,7 +163,7 @@ with st.expander("⚙️ Sandbox & Guardrail Configuration", expanded=False):
 
 run_btn = st.button("🚀 Run Autonomous Fix & Verification", type="primary", use_container_width=True)
 
-# --- Pipeline Execution ---
+# --- Live Streaming Pipeline Execution ---
 if run_btn:
     if not repo_url.strip() or not issue_desc.strip():
         st.warning("Please provide a valid repository/preset and issue description.")
@@ -107,31 +173,31 @@ if run_btn:
     target_url = repo_url.strip()
     start_time = time.perf_counter()
 
+    pipeline_slot = st.empty()
+    live_log_slot = st.empty()
+    result = {}
+
     try:
-        with st.status("Running autonomous engineering pipeline...", expanded=True) as status:
-            if source_mode == "Benchmark Presets" and selected_preset:
-                st.write(f"📦 Initializing isolated sandbox for **{selected_preset}**...")
-                preset_dir = build_preset_repo(selected_preset)
-                target_url = str(preset_dir)
+        if source_mode == "Benchmark Presets" and selected_preset:
+            preset_dir = build_preset_repo(selected_preset)
+            target_url = str(preset_dir)
 
-                # Build visual DOT graph before cleanup
-                ast_preview = RepoASTGraph(preset_dir)
-                ast_preview.build()
-                st.session_state["ast_edges"] = list(ast_preview.graph.edges())
-
-            st.write("🧠 Localizing AST blast radius -> Competing Dual-Patchers -> Running `pytest`...")
-            result = run_autonomous_swe_pipeline(
-                repo_url=target_url,
-                issue_description=issue_desc.strip(),
-                auto_create_pr=auto_pr,
-                max_iterations=max_iters,
+        for stage, state in stream_autonomous_swe_pipeline(
+            repo_url=target_url,
+            issue_description=issue_desc.strip(),
+            auto_create_pr=auto_pr,
+            max_iterations=max_iters,
+        ):
+            result = state
+            pipeline_slot.graphviz_chart(
+                render_pipeline_diagram(stage, passed=state.get("test_passed", False)),
+                use_container_width=True,
             )
-            elapsed = round(time.perf_counter() - start_time, 1)
+            if state.get("execution_logs"):
+                live_log_slot.info(f"**Live Step:** {state['execution_logs'][-1]}")
 
-            if result.get("test_passed"):
-                status.update(label=f"✅ Verified Fix Ready ({elapsed}s)", state="complete", expanded=False)
-            else:
-                status.update(label=f"⚠️ Verification Incomplete ({elapsed}s)", state="error", expanded=False)
+        elapsed = round(time.perf_counter() - start_time, 1)
+        live_log_slot.empty()
 
         # --- Clean Summary Metrics ---
         m1, m2, m3, m4 = st.columns(4)
@@ -152,14 +218,26 @@ if run_btn:
         with t_patch:
             if result.get("best_patch"):
                 best = result["best_patch"]
-                st.markdown(f"**Strategy:** `{best.strategy_name}` — {best.explanation}")
+                st.markdown(f"**Winning Strategy:** `{best.strategy_name}` — {best.explanation}")
                 st.code(result.get("best_diff", ""), language="diff")
-                st.download_button(
-                    "⬇️ Download .patch",
-                    data=result.get("best_diff", ""),
-                    file_name="verified_fix.patch",
-                    mime="text/plain",
-                )
+
+                col_dl, col_pr = st.columns([1, 2])
+                with col_dl:
+                    st.download_button(
+                        "⬇️ Download Verified .patch",
+                        data=result.get("best_diff", ""),
+                        file_name="verified_fix.patch",
+                        mime="text/plain",
+                        use_container_width=True,
+                    )
+                with col_pr:
+                    with st.expander("📋 Copy-Ready GitHub PR Description"):
+                        pr_md = (
+                            f"### Autonomous Verified Fix (`{best.strategy_name}`)\n"
+                            f"{best.explanation}\n\n"
+                            f"**Guardrails Passed:** AST Blast-Radius Check • Anti-Cheating Audit • Isolated `pytest` Suite"
+                        )
+                        st.code(pr_md, language="markdown")
             else:
                 st.error("No candidate passed all guardrails within the iteration limit.")
                 st.code(result.get("last_error_trace", ""), language="text")
@@ -174,14 +252,14 @@ if run_btn:
                     st.write(log)
 
         with t_graph:
-            st.caption("Directed function call graph extracted via Python AST before patching:")
-            edges = st.session_state.get("ast_edges", [])
+            edges = result.get("ast_edges", [])
+            loc = result.get("localization")
+            target_syms = loc.target_symbols if loc else []
             if edges:
-                dot_lines = ['digraph AST { rankdir=LR; node [shape=box, style=rounded, fontname="Arial"];']
-                for src, dst in edges:
-                    dot_lines.append(f'  "{src}" -> "{dst}";')
-                dot_lines.append("}")
-                st.graphviz_chart("\n".join(dot_lines))
+                st.caption("🔴 Red = Localized Target Function  |  🔵 Blue = Affected Caller / Callee")
+                st.graphviz_chart(render_ast_graph(edges, target_syms), use_container_width=True)
+            else:
+                st.info("No cross-file function call edges detected in this repository.")
             st.code(result.get("blast_radius_context", ""), language="text")
 
         with t_compare:
@@ -202,3 +280,4 @@ if run_btn:
     finally:
         if preset_dir and preset_dir.exists():
             shutil.rmtree(preset_dir, onerror=_remove_readonly)
+

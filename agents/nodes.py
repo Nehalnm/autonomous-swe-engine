@@ -59,6 +59,7 @@ def localize_node(state: AgentGraphState) -> Dict:
 
     return {
         "repo_map": repo_map,
+        "ast_edges": list(ast_graph.graph.edges()),
         "localization": plan,
         "blast_radius_context": blast_context,
         "file_contents_context": files_context,
