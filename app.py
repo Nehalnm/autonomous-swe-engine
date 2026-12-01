@@ -1,176 +1,204 @@
 import shutil
+import time
 import streamlit as st
+
 from agents.graph import run_autonomous_swe_pipeline
+from analysis.ast_graph import RepoASTGraph
 from sandbox.git_manager import _remove_readonly
-from test_e2e_demo import create_mock_buggy_repo
+from sandbox.issue_fetcher import fetch_github_issue
+from sandbox.presets import PRESET_SCENARIOS, build_preset_repo
+from config import GITHUB_TOKEN
 
 st.set_page_config(
-    page_title="Autonomous SWE Engine | Mission Control",
-    page_icon="🛠️",
+    page_title="Autonomous SWE Engine",
+    page_icon="⚡",
     layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
-st.title("🛠️ Autonomous SWE & Self-Healing Sandbox Engine")
-st.caption(
-    "Cyclic LangGraph Multi-Agent System • AST Blast-Radius Analysis • Anti-Cheating Diff Guardrails • Isolated Pytest Tournament"
+# Subtle clean styling
+st.markdown(
+    """
+    <style>
+    .block-container { padding-top: 2rem; padding-bottom: 2rem; max-width: 1150px; }
+    div[data-testid="stMetricValue"] { font-size: 1.4rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-# --- Sidebar: Architecture & Controls ---
-with st.sidebar:
-    st.header("⚙️ Mission Control Settings")
-    mode = st.radio(
-        "Target Workspace Mode",
-        ["Live GitHub Repository URL", "Built-in Multi-File Sandbox Demo"],
-        help="Use a public/private GitHub URL or run the built-in multi-file buggy checkout demo.",
-    )
+# --- Header ---
+st.title("⚡ Autonomous SWE Engine")
+st.caption("Test-Verified Multi-Agent Bug Resolution • AST Blast-Radius Analysis • Anti-Cheating Sandbox")
 
-    max_iters = st.slider("Max Self-Heal Iterations", min_value=1, max_value=5, value=3)
-    auto_pr = st.checkbox(
-        "Auto-Create GitHub Draft PR on Success",
-        value=False,
-        disabled=(mode != "Live GitHub Repository URL"),
-        help="Requires push access to the target GitHub repository via GITHUB_TOKEN.",
-    )
+# --- Clean Mode Selector ---
+source_mode = st.segmented_control(
+    "Workspace Source",
+    options=["Benchmark Presets", "GitHub Repository / Issue URL"],
+    default="Benchmark Presets",
+    label_visibility="collapsed",
+)
 
-    st.divider()
-    st.subheader("🛡️ Active Engineering Guardrails")
-    st.markdown(
-        """
-        - **Git Worktree Isolation:** Zero host mutations
-        - **Time-Travel Rollbacks:** `git reset --hard` on failed candidates
-        - **AST Blast-Radius Check:** Maps cross-file callers before edits
-        - **Anti-Cheating Gate:** Blocks test/assertion deletions & syntax errors
-        - **Dual-Patcher Tournament:** Surgical vs. Defensive competition
-        """
-    )
+repo_url = ""
+issue_desc = ""
+selected_preset = None
 
-# --- Main Input Area ---
-if mode == "Live GitHub Repository URL":
-    repo_url = st.text_input(
-        "GitHub Repository URL",
-        placeholder="https://github.com",
+if source_mode == "Benchmark Presets":
+    selected_preset = st.selectbox(
+        "Select Engineering Scenario",
+        options=list(PRESET_SCENARIOS.keys()),
     )
-    issue_desc = st.text_area(
-        "Bug Report / Feature Specification",
-        height=130,
-        placeholder="Describe the bug, failing test, or feature requirement in detail...",
-    )
+    scenario = PRESET_SCENARIOS[selected_preset]
+    st.caption(f"**Focus Area:** {scenario['tag']}")
+    issue_desc = st.text_area("Problem Specification", value=scenario["issue"], height=95)
+    repo_url = "PRESET_SANDBOX"
+
 else:
-    st.info(
-        "**Built-in Sandbox Scenario:** A multi-file e-commerce Python repo (`inventory.py`, `checkout.py`, `test_checkout.py`) "
-        "where `reserve_stock` allows negative inventory and zero/negative order quantities."
-    )
-    repo_url = "LOCAL_MOCK_REPO"
+    col_url, col_fetch = st.columns([4, 1], vertical_alignment="bottom")
+    with col_url:
+        raw_url = st.text_input(
+            "GitHub Repository or Issue URL",
+            value=st.session_state.get("fetched_repo_url", ""),
+            placeholder="https://github.com  OR  https://github.com/issues/42",
+        )
+    with col_fetch:
+        fetch_clicked = st.button("📥 Fetch Issue", use_container_width=True)
+
+    if fetch_clicked and "/issues/" in raw_url:
+        with st.spinner("Fetching GitHub issue..."):
+            ok, parsed_repo, fetched_text, msg = fetch_github_issue(raw_url, GITHUB_TOKEN)
+            if ok:
+                st.session_state["fetched_repo_url"] = parsed_repo
+                st.session_state["fetched_issue_text"] = fetched_text
+                st.toast(msg, icon="✅")
+                st.rerun()
+            else:
+                st.error(msg)
+
+    repo_url = raw_url.split("/issues/")[0] if "/issues/" in raw_url else raw_url
     issue_desc = st.text_area(
-        "Issue Description (Editable)",
-        value=(
-            "In our order system, reserve_stock allows ordering more items than available in stock "
-            "(resulting in negative inventory) and also allows zero or negative quantities. "
-            "It should raise a ValueError in both cases without breaking process_order."
-        ),
-        height=110,
+        "Issue / Bug Description",
+        value=st.session_state.get("fetched_issue_text", ""),
+        height=105,
+        placeholder="Describe the bug or click 'Fetch Issue' above after pasting a GitHub Issue URL...",
     )
 
-run_btn = st.button("🚀 Launch Autonomous Engineering Pipeline", type="primary", use_container_width=True)
+# --- Compact Collapsible Advanced Options ---
+with st.expander("⚙️ Sandbox & Guardrail Configuration", expanded=False):
+    c_opt1, c_opt2 = st.columns(2)
+    with c_opt1:
+        max_iters = st.slider("Max Self-Heal Iterations", 1, 5, 3)
+    with c_opt2:
+        auto_pr = st.checkbox(
+            "Open GitHub Draft PR on Verification Success",
+            value=False,
+            disabled=(source_mode == "Benchmark Presets"),
+        )
 
-# --- Execution & Telemetry Display ---
+run_btn = st.button("🚀 Run Autonomous Fix & Verification", type="primary", use_container_width=True)
+
+# --- Pipeline Execution ---
 if run_btn:
     if not repo_url.strip() or not issue_desc.strip():
-        st.error("Please provide both a Repository URL and an Issue Description.")
+        st.warning("Please provide a valid repository/preset and issue description.")
         st.stop()
 
-    mock_dir = None
+    preset_dir = None
     target_url = repo_url.strip()
+    start_time = time.perf_counter()
 
     try:
-        with st.status("🤖 Autonomous Agents Running in Isolated Git Sandbox...", expanded=True) as status:
-            if mode == "Built-in Multi-File Sandbox Demo":
-                st.write("📦 Spinning up temporary multi-file buggy Git repository...")
-                mock_dir = create_mock_buggy_repo()
-                target_url = str(mock_dir)
+        with st.status("Running autonomous engineering pipeline...", expanded=True) as status:
+            if source_mode == "Benchmark Presets" and selected_preset:
+                st.write(f"📦 Initializing isolated sandbox for **{selected_preset}**...")
+                preset_dir = build_preset_repo(selected_preset)
+                target_url = str(preset_dir)
 
-            st.write("🧠 Executing AST Localization -> Dual-Patcher Tournament -> Pytest Verification...")
+                # Build visual DOT graph before cleanup
+                ast_preview = RepoASTGraph(preset_dir)
+                ast_preview.build()
+                st.session_state["ast_edges"] = list(ast_preview.graph.edges())
+
+            st.write("🧠 Localizing AST blast radius -> Competing Dual-Patchers -> Running `pytest`...")
             result = run_autonomous_swe_pipeline(
                 repo_url=target_url,
                 issue_description=issue_desc.strip(),
                 auto_create_pr=auto_pr,
                 max_iterations=max_iters,
             )
+            elapsed = round(time.perf_counter() - start_time, 1)
 
             if result.get("test_passed"):
-                status.update(label="✅ Autonomous Fix Verified & All Tests Passing!", state="complete")
+                status.update(label=f"✅ Verified Fix Ready ({elapsed}s)", state="complete", expanded=False)
             else:
-                status.update(label="⚠️ Max Iterations Reached — Review Sandbox Trace", state="error")
+                status.update(label=f"⚠️ Verification Incomplete ({elapsed}s)", state="error", expanded=False)
 
-        # --- Top Metrics Row ---
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("Verification Status", "PASSED ✅" if result.get("test_passed") else "FAILED ❌")
-        col2.metric("Self-Heal Loops", f"{result.get('iteration', 1)} / {max_iters}")
-        winner_name = result["best_patch"].strategy_name if result.get("best_patch") else "None"
-        col3.metric("Tournament Winner", winner_name.split("(")[0].strip())
-        col4.metric("Sandbox Branch", result.get("branch_name", "N/A"))
+        # --- Clean Summary Metrics ---
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Verification", "PASSED ✅" if result.get("test_passed") else "FAILED ❌")
+        winner_name = result["best_patch"].strategy_name.split("(")[0].strip() if result.get("best_patch") else "None"
+        m2.metric("Winning Agent", winner_name)
+        m3.metric("Heal Attempts", f"{result.get('iteration', 1)} / {max_iters}")
+        m4.metric("Latency", f"{elapsed}s")
 
-        if mode == "Live GitHub Repository URL":
-            st.info(f"**GitHub Publisher Status:** {result.get('pr_status', 'N/A')}")
+        if source_mode != "Benchmark Presets":
+            st.caption(f"**GitHub Publisher:** {result.get('pr_status', 'N/A')}")
 
-        # --- Detailed Tabs ---
-        tab_diff, tab_logs, tab_ast, tab_candidates = st.tabs(
-            ["📄 Verified Git Patch", "📡 Live Agent Trace & Rollbacks", "🕸️ AST Map & Blast Radius", "⚔️ Tournament Candidates"]
+        # --- Clean Tabbed Results ---
+        t_patch, t_trace, t_graph, t_compare = st.tabs(
+            ["📄 Verified Patch", "📡 Execution & Guardrail Log", "🕸️ AST Dependency Graph", "⚔️ Candidate Comparison"]
         )
 
-        with tab_diff:
+        with t_patch:
             if result.get("best_patch"):
                 best = result["best_patch"]
-                st.subheader(f"🏆 {best.strategy_name}")
-                st.write(f"**Technical Resolution:** {best.explanation}")
+                st.markdown(f"**Strategy:** `{best.strategy_name}` — {best.explanation}")
                 st.code(result.get("best_diff", ""), language="diff")
-
                 st.download_button(
-                    label="⬇️ Download Verified .patch File",
+                    "⬇️ Download .patch",
                     data=result.get("best_diff", ""),
-                    file_name=f"{result.get('branch_name', 'fix').replace('/', '_')}.patch",
+                    file_name="verified_fix.patch",
                     mime="text/plain",
                 )
             else:
-                st.warning("No candidate passed all verification guardrails within the iteration limit.")
-                if result.get("last_error_trace"):
-                    st.code(result["last_error_trace"], language="text")
+                st.error("No candidate passed all guardrails within the iteration limit.")
+                st.code(result.get("last_error_trace", ""), language="text")
 
-        with tab_logs:
-            st.subheader("Step-by-Step Execution & Guardrail Audit Log")
-            for entry in result.get("execution_logs", []):
-                if "Blocked by Guardrails" in entry or "FAILED" in entry:
-                    st.error(entry)
-                elif "PASSED" in entry or "🏆" in entry:
-                    st.success(entry)
+        with t_trace:
+            for log in result.get("execution_logs", []):
+                if "Blocked by Guardrails" in log or "FAILED" in log:
+                    st.error(log)
+                elif "PASSED" in log or "🏆" in log:
+                    st.success(log)
                 else:
-                    st.write(entry)
+                    st.write(log)
 
-        with tab_ast:
-            st.subheader("Localized Symbols & Cross-File Blast Radius")
-            st.code(result.get("blast_radius_context", "No blast radius data."), language="text")
-            st.subheader("Indexed Repository Symbol Map")
-            st.code(result.get("repo_map", "No repo map."), language="text")
+        with t_graph:
+            st.caption("Directed function call graph extracted via Python AST before patching:")
+            edges = st.session_state.get("ast_edges", [])
+            if edges:
+                dot_lines = ['digraph AST { rankdir=LR; node [shape=box, style=rounded, fontname="Arial"];']
+                for src, dst in edges:
+                    dot_lines.append(f'  "{src}" -> "{dst}";')
+                dot_lines.append("}")
+                st.graphviz_chart("\n".join(dot_lines))
+            st.code(result.get("blast_radius_context", ""), language="text")
 
-        with tab_candidates:
-            c_left, c_right = st.columns(2)
-            with c_left:
-                st.markdown("### 🩺 Candidate A (Surgical Minimalist)")
-                cand_a = result.get("candidate_a")
-                if cand_a:
-                    st.write(cand_a.explanation)
-                    for e in cand_a.edits:
-                        st.caption(f"File: `{e.file_path}`")
+        with t_compare:
+            c1, c2 = st.columns(2)
+            with c1:
+                st.markdown("#### 🩺 Candidate A (Surgical)")
+                if result.get("candidate_a"):
+                    st.caption(result["candidate_a"].explanation)
+                    for e in result["candidate_a"].edits:
                         st.code(e.replace_block, language="python")
-            with c_right:
-                st.markdown("### 🛡️ Candidate B (Defensive Root-Cause)")
-                cand_b = result.get("candidate_b")
-                if cand_b:
-                    st.write(cand_b.explanation)
-                    for e in cand_b.edits:
-                        st.caption(f"File: `{e.file_path}`")
+            with c2:
+                st.markdown("#### 🛡️ Candidate B (Defensive)")
+                if result.get("candidate_b"):
+                    st.caption(result["candidate_b"].explanation)
+                    for e in result["candidate_b"].edits:
                         st.code(e.replace_block, language="python")
 
     finally:
-        if mock_dir and mock_dir.exists():
-            shutil.rmtree(mock_dir, onerror=_remove_readonly)
+        if preset_dir and preset_dir.exists():
+            shutil.rmtree(preset_dir, onerror=_remove_readonly)
