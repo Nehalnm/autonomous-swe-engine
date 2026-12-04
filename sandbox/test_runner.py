@@ -1,6 +1,7 @@
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -19,6 +20,7 @@ class TestRunResult:
     stdout: str
     stderr: str
     summary: str
+    elapsed_seconds: float = 0.0
 
 
 class SandboxTestRunner:
@@ -34,6 +36,7 @@ class SandboxTestRunner:
         if target_path:
             cmd.append(target_path)
 
+        started = time.perf_counter()
         try:
             proc = subprocess.run(
                 cmd,
@@ -47,6 +50,7 @@ class SandboxTestRunner:
             exit_code = proc.returncode
 
         except subprocess.TimeoutExpired as exc:
+            elapsed = time.perf_counter() - started
             return TestRunResult(
                 passed=False,
                 exit_code=-1,
@@ -56,6 +60,7 @@ class SandboxTestRunner:
                 stdout=(exc.stdout.decode() if isinstance(exc.stdout, bytes) else exc.stdout) or "",
                 stderr=f"TIMEOUT: Test execution exceeded {self.timeout_seconds} seconds (possible infinite loop).",
                 summary=f"Timed out after {self.timeout_seconds}s",
+                elapsed_seconds=elapsed,
             )
 
         passed_count = self._extract_metric(stdout, r"(\d+)\s+passed")
@@ -64,7 +69,8 @@ class SandboxTestRunner:
 
         # Exit code 0 = all tests passed; Exit code 5 = no tests collected
         all_passed = exit_code == 0 and failed_count == 0 and error_count == 0
-        summary = f"Exit {exit_code}: {passed_count} passed, {failed_count} failed, {error_count} errors"
+        elapsed = time.perf_counter() - started
+        summary = f"Exit {exit_code}: {passed_count} passed, {failed_count} failed, {error_count} errors ({elapsed:.1f}s)"
 
         return TestRunResult(
             passed=all_passed,
@@ -75,6 +81,7 @@ class SandboxTestRunner:
             stdout=stdout[-4000:],  # Keep tail to avoid token bloat
             stderr=stderr[-2000:],
             summary=summary,
+            elapsed_seconds=elapsed,
         )
 
     @staticmethod

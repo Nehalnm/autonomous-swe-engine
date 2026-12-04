@@ -1,4 +1,5 @@
 import hashlib
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -24,7 +25,9 @@ def localize_node(state: AgentGraphState) -> Dict:
     logs.append("🔍 [Explorer] Scanning repository AST structure and localizing issue...")
 
     ast_graph = RepoASTGraph(workspace)
+    ast_started = time.perf_counter()
     ast_graph.build()
+    ast_elapsed = time.perf_counter() - ast_started
     repo_map = ast_graph.get_repo_map()
 
     planner_llm = get_structured_llm(LocalizationPlan, temperature=0.1)
@@ -39,7 +42,9 @@ def localize_node(state: AgentGraphState) -> Dict:
             content=f"ISSUE DESCRIPTION:\n{state['issue_description']}\n\nREPOSITORY MAP:\n{repo_map}"
         ),
     ]
+    localization_started = time.perf_counter()
     plan: LocalizationPlan = planner_llm.invoke(prompt)
+    localization_elapsed = time.perf_counter() - localization_started
 
     # Compute direct and transitive impact for every localized symbol.
     blast_sections = []
@@ -63,6 +68,9 @@ def localize_node(state: AgentGraphState) -> Dict:
     if relevant_test_files:
         files_context += "\n\n=== RELATED TEST FILES ===\n" + load_target_files(workspace, relevant_test_files)
     logs.append(f"📍 [Explorer] Localized files: {plan.target_files} | Symbols: {plan.target_symbols}")
+    logs.append(
+        f"⏱️ [Timing] AST indexing: {ast_elapsed:.1f}s | Localization model: {localization_elapsed:.1f}s"
+    )
 
     return {
         "repo_map": repo_map,
@@ -100,33 +108,39 @@ def generate_candidates_node(state: AgentGraphState) -> Dict:
 
     coder_llm = get_structured_llm(CandidatePatch, temperature=0.2)
 
-    # Candidate A: Surgical Minimalist
-    cand_a: CandidatePatch = coder_llm.invoke([
-        SystemMessage(
-            content=(
-                "You are Coder Agent A (Surgical Minimalist). Produce the smallest, safest, lowest-risk "
-                "search/replace edit that resolves the issue without altering public function signatures. "
-                "Ensure search_block matches the exact original file text verbatim (without line numbers). "
-                "Also provide a focused pytest verification test in new_test_code."
-            )
-        ),
-        HumanMessage(content=base_context),
-    ])
+    # The strategies use the same baseline context, so request them concurrently.
+    candidate_prompts = [
+        [
+            SystemMessage(
+                content=(
+                    "You are Coder Agent A (Surgical Minimalist). Produce the smallest, safest, lowest-risk "
+                    "search/replace edit that resolves the issue without altering public function signatures. "
+                    "Ensure search_block matches the exact original file text verbatim (without line numbers). "
+                    "Also provide a focused pytest verification test in new_test_code."
+                )
+            ),
+            HumanMessage(content=base_context),
+        ],
+        [
+            SystemMessage(
+                content=(
+                    "You are Coder Agent B (Defensive Root-Cause Engineer). Fix the root cause thoroughly, "
+                    "adding proper edge-case validation, type safety, and clear error handling while keeping callers compatible. "
+                    "Ensure search_block matches the exact original file text verbatim (without line numbers). "
+                    "Also provide a comprehensive pytest verification test in new_test_code."
+                )
+            ),
+            HumanMessage(content=base_context),
+        ],
+    ]
+    generation_started = time.perf_counter()
+    cand_a, cand_b = coder_llm.batch(candidate_prompts, config={"max_concurrency": 2})
+    generation_elapsed = time.perf_counter() - generation_started
     cand_a.strategy_name = "Candidate A (Surgical Minimalist)"
-
-    # Candidate B: Defensive Root-Cause Engineer
-    cand_b: CandidatePatch = coder_llm.invoke([
-        SystemMessage(
-            content=(
-                "You are Coder Agent B (Defensive Root-Cause Engineer). Fix the root cause thoroughly, "
-                "adding proper edge-case validation, type safety, and clear error handling while keeping callers compatible. "
-                "Ensure search_block matches the exact original file text verbatim (without line numbers). "
-                "Also provide a comprehensive pytest verification test in new_test_code."
-            )
-        ),
-        HumanMessage(content=base_context),
-    ])
     cand_b.strategy_name = "Candidate B (Defensive Root-Cause)"
+    logs.append(
+        f"⏱️ [Timing] Candidate A and B model calls (parallel): {generation_elapsed:.1f}s"
+    )
 
     return {
         "iteration": iteration,
@@ -214,17 +228,32 @@ def evaluate_candidates_node(state: AgentGraphState, git_mgr: GitSandboxManager)
     winners = [r for r in results if r[0]]
     if winners:
         winners.sort(key=lambda x: x[1])
-        _, _, best_cand, best_diff, win_msg = winners[0]
-        # Re-apply winning patch permanently onto our fix branch and commit
-        apply_candidate_patch(git_mgr.workspace_dir, best_cand)
-        git_mgr.create_checkpoint(f"fix: verified patch via {best_cand.strategy_name}")
-        logs.append(f"🏆 [Tournament Winner] {win_msg}")
+        restore_errors = []
+        for _, _, best_cand, best_diff, win_msg in winners:
+            # Re-apply the passing patch and verify application before committing it.
+            applied, _, apply_msg = apply_candidate_patch(git_mgr.workspace_dir, best_cand)
+            if not applied:
+                git_mgr.rollback_to_last_checkpoint()
+                restore_errors.append(apply_msg)
+                logs.append(f"⚠️ [Sandbox Judge] Could not restore passing patch: {apply_msg}")
+                continue
 
+            git_mgr.create_checkpoint(f"fix: verified patch via {best_cand.strategy_name}")
+            logs.append(f"🏆 [Tournament Winner] {win_msg}")
+            return {
+                "best_patch": best_cand,
+                "best_diff": best_diff,
+                "test_passed": True,
+                "last_error_trace": "",
+                "tried_patch_hashes": tried_hashes,
+                "execution_logs": logs,
+            }
+
+        combined_traces = "\n".join(restore_errors)
+        logs.append("⚠️ [Sandbox Judge] Passing patch could not be restored; continuing self-healing.")
         return {
-            "best_patch": best_cand,
-            "best_diff": best_diff,
-            "test_passed": True,
-            "last_error_trace": "",
+            "test_passed": False,
+            "last_error_trace": combined_traces,
             "tried_patch_hashes": tried_hashes,
             "execution_logs": logs,
         }

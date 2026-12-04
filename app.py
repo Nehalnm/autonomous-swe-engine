@@ -235,7 +235,8 @@ if run_btn:
                         pr_md = (
                             f"### Autonomous Verified Fix (`{best.strategy_name}`)\n"
                             f"{best.explanation}\n\n"
-                            f"**Guardrails Passed:** AST Blast-Radius Check • Anti-Cheating Audit • Isolated `pytest` Suite"
+                            f"**Verification:** Patch syntax and diff checks passed; pytest passed in the temporary Git workspace. "
+                            f"Repository tests run with the app's OS permissions, without process isolation."
                         )
                         st.code(pr_md, language="markdown")
             else:
