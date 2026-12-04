@@ -149,7 +149,7 @@ repo_url = ""
 issue_desc = ""
 selected_preset = None
 
-request_col, plan_col = st.columns([1.65, 1], gap="large")
+request_col, plan_col = st.columns([1.3, 1], gap="medium")
 
 with request_col:
     with st.container(border=True):
@@ -219,8 +219,8 @@ with plan_col:
             value=False,
             disabled=(source_mode == "Benchmark Presets"),
         )
-        st.caption("Tests run in a temporary Git workspace with the app's OS permissions; they are not process-isolated.")
         run_btn = st.button("Start repair", type="primary", width="stretch")
+        st.caption("Tests run in a temporary Git workspace with the app's OS permissions; they are not process-isolated.")
         if auto_pr:
             st.caption("A remote branch and draft PR will be created only after a verified patch is ready.")
         else:
