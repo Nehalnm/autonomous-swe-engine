@@ -50,6 +50,7 @@ class AgentGraphState(TypedDict):
     ast_edges: List[tuple[str, str]]
     blast_radius_context: str
     file_contents_context: str
+    relevant_test_files: List[str]
 
     # Planning & Localization
     localization: Optional[LocalizationPlan]
