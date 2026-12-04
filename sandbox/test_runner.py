@@ -8,6 +8,9 @@ from typing import Optional
 
 @dataclass
 class TestRunResult:
+    # Prevent pytest from treating this result dataclass as a test class.
+    __test__ = False
+
     passed: bool
     exit_code: int
     passed_count: int
