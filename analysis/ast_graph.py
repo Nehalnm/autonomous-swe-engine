@@ -93,7 +93,7 @@ class RepoASTGraph:
         return ".".join(parts)
 
     @staticmethod
-    def _extract_imports(tree: ast.Module, current_module: str) -> Dict[str, str]:
+    def _extract_imports(tree: ast.Module, current_module: str, is_package: bool = False) -> Dict[str, str]:
         aliases: Dict[str, str] = {}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -103,7 +103,7 @@ class RepoASTGraph:
                 base = node.module or ""
                 if node.level:
                     parts = current_module.split(".") if current_module else []
-                    package = parts if Path(current_module).name == "__init__" else parts[:-1]
+                    package = parts if is_package else parts[:-1]
                     keep = max(0, len(package) - node.level + 1)
                     base = ".".join(package[:keep] + ([base] if base else []))
                 for alias in node.names:
@@ -137,7 +137,7 @@ class RepoASTGraph:
                 self.parse_errors.append({"file": rel, "error": str(exc)})
                 continue
             self.indexed_files.append(rel)
-            imports = self._extract_imports(tree, module)
+            imports = self._extract_imports(tree, module, is_package=Path(rel).name == "__init__.py")
             self.module_imports[module] = imports
             self.module_graph.add_node(module, file=rel)
             for imported in imports.values():
@@ -153,6 +153,8 @@ class RepoASTGraph:
         name = node.name
         qualified = ".".join(parent_scope + [name])
         symbol_id = f"{rel_path}::{qualified}"
+        if symbol_id in self.symbols_by_id:
+            symbol_id = f"{symbol_id}@L{node.lineno}"
         collector = _CallCollector()
         for child in node.body:
             collector.visit(child)
@@ -190,6 +192,15 @@ class RepoASTGraph:
                     if "." in caller.qualified_name:
                         owner = caller.qualified_name.rsplit(".", 1)[0]
                         candidates.extend(by_qualified.get(f"{caller.module}.{owner}.{call}", []))
+
+                    # Attribute calls such as alias.function() are collected by
+                    # their terminal name. Resolve only against explicitly
+                    # imported modules; ambiguity remains unresolved.
+                    for imported_target in imports.values():
+                        candidates.extend(
+                            item for item in self.symbols_by_id.values()
+                            if item.module == imported_target and item.name == call
+                        )
                 unique = {item.symbol_id: item for item in candidates}
                 if len(unique) == 1:
                     target = next(iter(unique.values()))
