@@ -80,3 +80,88 @@ def test_imported_symbol_resolution_and_test_discovery(tmp_path):
     index.build()
     assert index.get_blast_radius("services/inventory.py::reserve_stock")["callers"] == ["checkout.py::process_order"]
     assert index.get_relevant_test_files(["checkout.py"]) == ["tests/test_checkout.py"]
+
+
+def test_duplicate_definitions_in_same_file_keep_unique_ids(tmp_path):
+    write(tmp_path / "module.py", """
+        def calculate(value):
+            return value + 1
+
+        def calculate(value):
+            return value + 2
+
+        def caller(value):
+            return calculate(value)
+    """)
+    index = RepoASTGraph(tmp_path)
+    index.build()
+    matches = index.find_symbols("calculate")
+    assert len(matches) == 2
+    assert len({item.symbol_id for item in matches}) == 2
+    assert index.get_blast_radius("module.py::caller")["callees"] == []
+    assert any(
+        item["caller"] == "module.py::caller" and item["call"] == "calculate"
+        and item["reason"] == "ambiguous"
+        for item in index.unresolved_calls
+    )
+
+
+def test_aliased_module_import_resolves_attribute_call(tmp_path):
+    write(tmp_path / "services" / "inventory.py", """
+        def reserve_stock():
+            return 1
+    """)
+    write(tmp_path / "checkout.py", """
+        import services.inventory as inv
+
+        def process_order():
+            return inv.reserve_stock()
+    """)
+    index = RepoASTGraph(tmp_path)
+    index.build()
+    assert index.get_blast_radius("services/inventory.py::reserve_stock")["callers"] == [
+        "checkout.py::process_order"
+    ]
+
+
+def test_class_method_calls_resolve_within_their_class(tmp_path):
+    write(tmp_path / "module.py", """
+        class First:
+            def helper(self):
+                return 1
+
+            def run(self):
+                return self.helper()
+
+        class Second:
+            def helper(self):
+                return 2
+
+            def run(self):
+                return self.helper()
+    """)
+    index = RepoASTGraph(tmp_path)
+    index.build()
+    first = index.get_blast_radius("module.py::First.helper")
+    second = index.get_blast_radius("module.py::Second.helper")
+    assert first["callers"] == ["module.py::First.run"]
+    assert second["callers"] == ["module.py::Second.run"]
+
+
+def test_relative_import_from_package_init_resolves(tmp_path):
+    write(tmp_path / "pkg" / "__init__.py", """
+        from .helpers import package_helper
+
+        def package_entry():
+            return package_helper()
+    """)
+    write(tmp_path / "pkg" / "helpers.py", """
+        def package_helper():
+            return 1
+    """)
+    index = RepoASTGraph(tmp_path)
+    index.build()
+    assert index.get_blast_radius("pkg/helpers.py::package_helper")["callers"] == [
+        "pkg/__init__.py::package_entry"
+    ]
+
