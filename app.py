@@ -15,34 +15,38 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Engineering workbench styling. Streamlit's theme colors are configured in .streamlit/config.toml.
+# Product styling. Streamlit's theme colors are configured in .streamlit/config.toml.
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1160px; }
-    h1, h2, h3 { letter-spacing: -0.035em; }
-    .ase-hero { padding: .4rem 0 1.1rem; }
-    .ase-kicker { display: flex; align-items: center; gap: .55rem; color: #8fa7ca; font-size: .73rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
-    .ase-kicker-dot { width: .48rem; height: .48rem; border-radius: 50%; background: #42d6bd; box-shadow: 0 0 14px #42d6bd88; }
-    .ase-hero h1 { font-size: clamp(2.35rem, 5vw, 3.6rem); line-height: 1.03; margin: .85rem 0 .75rem; max-width: 850px; }
-    .ase-hero h1 span { color: #71a7ff; }
-    .ase-hero p { color: #aab8cf; font-size: 1.05rem; max-width: 760px; line-height: 1.55; margin: 0; }
-    .ase-flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; margin: .7rem 0 1.4rem; }
-    .ase-flow-step { display: flex; gap: .75rem; align-items: center; border: 1px solid #293750; border-radius: 14px; padding: .8rem .95rem; background: linear-gradient(145deg, #151f33, #101827); }
-    .ase-flow-number { display: grid; place-items: center; flex: 0 0 2rem; height: 2rem; border-radius: 9px; color: #a9c9ff; background: #233b5e; font-size: .78rem; font-weight: 750; }
-    .ase-flow-step strong { display: block; font-size: .91rem; }
-    .ase-flow-step small { display: block; color: #93a4bf; font-size: .75rem; margin-top: .08rem; }
-    div[data-testid="stVerticalBlockBorderWrapper"] { border-color: #2a3850; border-radius: 16px; }
-    div[data-testid="stMetric"] { background: #121c2d; border: 1px solid #293750; border-radius: 14px; padding: .85rem 1rem; }
-    div[data-testid="stMetricValue"] { font-size: 1.45rem; font-weight: 700; }
-    .stTabs [data-baseweb="tab-list"] { gap: .55rem; border-bottom-color: #293750; }
-    .stTabs [data-baseweb="tab"] { border-radius: 9px 9px 0 0; padding: .65rem .85rem; }
-    .stButton > button[kind="primary"] { min-height: 3.15rem; border-radius: 12px; font-weight: 700; box-shadow: 0 8px 28px #3478f633; }
-    .stTextInput input, .stTextArea textarea { border-radius: 10px; }
+    .block-container { padding-top: 3rem; padding-bottom: 3rem; max-width: 1220px; }
+    h1, h2, h3 { letter-spacing: -0.025em; color: #29252b; }
+    .ase-topbar { padding: .15rem 0 .15rem; }
+    .ase-topbar [data-testid="stSegmentedControl"] { justify-content: flex-end; }
+    .ase-brand { display: flex; align-items: center; gap: .65rem; color: #29252b; }
+    .ase-brand-mark { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 9px; background: #d83e5b; color: white; font-weight: 800; font-size: .76rem; letter-spacing: -.03em; }
+    .ase-brand-name { display: block; font-weight: 750; font-size: .95rem; line-height: 1.15; }
+    .ase-brand-sub { display: block; color: #847b80; font-size: .68rem; margin-top: .12rem; }
+    .ase-intro { padding: .1rem 0 1.2rem; }
+    .ase-kicker, .ase-panel-label { color: #b23a52; font-size: .69rem; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+    .ase-intro h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.08; margin: .45rem 0 .45rem; }
+    .ase-intro p { color: #716970; font-size: .98rem; max-width: 760px; line-height: 1.5; margin: 0; }
+    div[data-testid="stVerticalBlockBorderWrapper"] { border-color: #e8dfd7; border-radius: 15px; background: #fffdfa; }
+    div[data-testid="stMetric"] { background: #fffdfa; border: 1px solid #e8dfd7; border-radius: 12px; padding: .75rem .9rem; }
+    div[data-testid="stMetricValue"] { font-size: 1.35rem; font-weight: 700; color: #302a30; }
+    .stTabs [data-baseweb="tab-list"] { gap: .45rem; border-bottom-color: #e8dfd7; }
+    .stTabs [data-baseweb="tab"] { border-radius: 8px 8px 0 0; padding: .55rem .8rem; }
+    .stButton > button[kind="primary"] { min-height: 3rem; border-radius: 10px; font-weight: 700; box-shadow: none; }
+    .stTextInput input, .stTextArea textarea { border-radius: 9px; background: #fffefa; }
+    div[data-testid="stCaptionContainer"], div[data-testid="stCaptionContainer"] p { color: #71666d !important; opacity: 1; }
+    .ase-plan-row { display: grid; grid-template-columns: 1.65rem 1fr; gap: .5rem; align-items: start; padding: .42rem 0; border-bottom: 1px solid #f0e9e2; color: #746a70; font-size: .8rem; }
+    .ase-plan-row:last-child { border-bottom: 0; }
+    .ase-plan-index { color: #bd4059; font: 700 .68rem ui-monospace, monospace; padding-top: .1rem; }
+    .ase-plan-row strong { display: block; color: #332d33; font-size: .82rem; margin-bottom: .08rem; }
+    .ase-plan-row span { display: block; line-height: 1.4; }
     @media (max-width: 760px) {
-      .block-container { padding: 1.2rem .9rem 2rem; }
-      .ase-flow { grid-template-columns: 1fr; gap: .5rem; }
-      .ase-hero p { font-size: .95rem; }
+      .block-container { padding: 1rem .85rem 2rem; }
+      .ase-intro p { font-size: .92rem; }
     }
     </style>
     """,
@@ -67,17 +71,17 @@ def render_pipeline_diagram(active_stage: str, passed: bool = False) -> str:
     ]
     for key, label in stages:
         if active_stage == "finished" and key == "finished":
-            fill = "#dcfce7" if passed else "#fee2e2"
-            border = "#16a34a" if passed else "#dc2626"
-            font = "#14532d" if passed else "#7f1d1d"
+            fill = "#e3f2e4" if passed else "#f9e1e4"
+            border = "#568e60" if passed else "#c64d62"
+            font = "#315d39" if passed else "#81283c"
         elif key == active_stage:
-            fill = "#dbeafe"
-            border = "#2563eb"
-            font = "#1e3a8a"
+            fill = "#f8dfe4"
+            border = "#d83e5b"
+            font = "#7e263b"
         else:
-            fill = "#f8fafc"
-            border = "#cbd5e1"
-            font = "#475569"
+            fill = "#fffdfa"
+            border = "#e3d9d0"
+            font = "#625960"
         dot.append(f'  "{key}" [label="{label}", fillcolor="{fill}", color="{border}", fontcolor="{font}"];')
 
     dot.append('  "localize" -> "generate_candidates";')
@@ -115,102 +119,112 @@ def render_ast_graph(edges: list, target_symbols: list) -> str:
     return "\n".join(dot)
 
 
-# --- Product introduction ---
+# --- Product header and source navigation ---
+brand_col, source_col = st.columns([1.05, 1.25], vertical_alignment="center")
+with brand_col:
+    st.markdown(
+        '<div class="ase-topbar"><div class="ase-brand"><span class="ase-brand-mark">SWE</span><div><span class="ase-brand-name">Autonomous SWE Engine</span><span class="ase-brand-sub">Repository repair workspace</span></div></div></div>',
+        unsafe_allow_html=True,
+    )
+with source_col:
+    source_mode = st.segmented_control(
+        "Start with",
+        options=["Benchmark Presets", "GitHub Repository / Issue URL"],
+        default="Benchmark Presets",
+        label_visibility="collapsed",
+    )
+
 st.markdown(
     """
-    <section class="ase-hero">
-      <div class="ase-kicker"><span class="ase-kicker-dot"></span> Autonomous engineering workbench · v2</div>
-      <h1>From bug report to<br><span>verified patch.</span></h1>
-      <p>Map the code around an issue, compare two independent fix strategies, then keep the patch that passes the repository's checks.</p>
+    <section class="ase-intro">
+      <div class="ase-kicker">Repository repair</div>
+      <h1>Fix an issue. Verify the patch.</h1>
+      <p>Choose an example or bring a GitHub issue. The engine maps the affected code, proposes fixes, and checks them against the repository.</p>
     </section>
-    <div class="ase-flow" aria-label="Repair workflow">
-      <div class="ase-flow-step"><span class="ase-flow-number">01</span><div><strong>Locate</strong><small>Trace symbols and callers</small></div></div>
-      <div class="ase-flow-step"><span class="ase-flow-number">02</span><div><strong>Compete</strong><small>Generate surgical and defensive fixes</small></div></div>
-      <div class="ase-flow-step"><span class="ase-flow-number">03</span><div><strong>Verify</strong><small>Run guardrails and pytest</small></div></div>
-    </div>
     """,
     unsafe_allow_html=True,
 )
-
-with st.container(border=True):
-    st.markdown("### Choose a repair task")
-    st.caption("Start with a ready-to-run scenario or connect a GitHub repository and issue.")
-    source_mode = st.segmented_control(
-        "Workspace source",
-        options=["Benchmark Presets", "GitHub Repository / Issue URL"],
-        default="Benchmark Presets",
-    )
 
 repo_url = ""
 issue_desc = ""
 selected_preset = None
 
-with st.container(border=True):
-    if source_mode == "Benchmark Presets":
-        selected_preset = st.selectbox(
-            "Engineering scenario",
-            options=list(PRESET_SCENARIOS.keys()),
-        )
-        scenario = PRESET_SCENARIOS[selected_preset]
-        st.caption(f"**Scenario focus:** {scenario['tag']} · Runs in a temporary Git workspace.")
-        issue_desc = st.text_area(
-            "Problem statement",
-            value=scenario["issue"],
-            height=110,
-            help="This description guides repository exploration and patch generation.",
-        )
-        repo_url = "PRESET_SANDBOX"
+request_col, plan_col = st.columns([1.65, 1], gap="large")
 
-    else:
-        col_url, col_fetch = st.columns([4, 1], vertical_alignment="bottom")
-        with col_url:
-            raw_url = st.text_input(
-                "GitHub repository or issue URL",
-                value=st.session_state.get("fetched_repo_url", ""),
-                placeholder="https://github.com/owner/repository or an issue URL",
+with request_col:
+    with st.container(border=True):
+        st.markdown('<div class="ase-panel-label">Repair request</div>', unsafe_allow_html=True)
+        if source_mode == "Benchmark Presets":
+            selected_preset = st.selectbox(
+                "Engineering scenario",
+                options=list(PRESET_SCENARIOS.keys()),
             )
-        with col_fetch:
-            fetch_clicked = st.button(
-                "Fetch issue",
-                icon="📥",
-                width="stretch",
-                disabled="/issues/" not in raw_url,
+            scenario = PRESET_SCENARIOS[selected_preset]
+            st.caption(f"Scenario focus: {scenario['tag']}")
+            issue_desc = st.text_area(
+                "Problem statement",
+                value=scenario["issue"],
+                height=135,
+                help="This description guides repository exploration and patch generation.",
+            )
+            repo_url = "PRESET_SANDBOX"
+        else:
+            col_url, col_fetch = st.columns([4, 1], vertical_alignment="bottom")
+            with col_url:
+                raw_url = st.text_input(
+                    "GitHub repository or issue URL",
+                    value=st.session_state.get("fetched_repo_url", ""),
+                    placeholder="github.com/owner/repository or issue URL",
+                )
+            with col_fetch:
+                fetch_clicked = st.button(
+                    "Fetch issue",
+                    width="stretch",
+                    disabled="/issues/" not in raw_url,
+                )
+
+            if fetch_clicked and "/issues/" in raw_url:
+                with st.spinner("Fetching GitHub issue…"):
+                    ok, parsed_repo, fetched_text, msg = fetch_github_issue(raw_url, GITHUB_TOKEN)
+                    if ok:
+                        st.session_state["fetched_repo_url"] = parsed_repo
+                        st.session_state["fetched_issue_text"] = fetched_text
+                        st.toast(msg, icon="✅")
+                        st.rerun()
+                    else:
+                        st.error(msg)
+
+            repo_url = raw_url.split("/issues/")[0] if "/issues/" in raw_url else raw_url
+            issue_desc = st.text_area(
+                "Issue or bug description",
+                value=st.session_state.get("fetched_issue_text", ""),
+                height=145,
+                placeholder="Describe the behavior to fix, or fetch an issue from GitHub.",
             )
 
-        if fetch_clicked and "/issues/" in raw_url:
-            with st.spinner("Fetching GitHub issue…"):
-                ok, parsed_repo, fetched_text, msg = fetch_github_issue(raw_url, GITHUB_TOKEN)
-                if ok:
-                    st.session_state["fetched_repo_url"] = parsed_repo
-                    st.session_state["fetched_issue_text"] = fetched_text
-                    st.toast(msg, icon="✅")
-                    st.rerun()
-                else:
-                    st.error(msg)
-
-        repo_url = raw_url.split("/issues/")[0] if "/issues/" in raw_url else raw_url
-        issue_desc = st.text_area(
-            "Issue or bug description",
-            value=st.session_state.get("fetched_issue_text", ""),
-            height=120,
-            placeholder="Describe the behavior to fix, or fetch the issue from GitHub.",
+with plan_col:
+    with st.container(border=True):
+        st.markdown('<div class="ase-panel-label">Run plan</div>', unsafe_allow_html=True)
+        st.markdown(
+            """
+            <div class="ase-plan-row"><b class="ase-plan-index">01</b><span><strong>Map the code</strong>Find the issue's target symbols and nearby callers.</span></div>
+            <div class="ase-plan-row"><b class="ase-plan-index">02</b><span><strong>Try two fixes</strong>Compare distinct patch strategies for the same issue.</span></div>
+            <div class="ase-plan-row"><b class="ase-plan-index">03</b><span><strong>Run the checks</strong>Keep a patch only when guardrails and tests pass.</span></div>
+            """,
+            unsafe_allow_html=True,
         )
-
-# --- Compact Collapsible Advanced Options ---
-with st.expander("Execution settings", expanded=False):
-    c_opt1, c_opt2 = st.columns(2)
-    with c_opt1:
         max_iters = st.slider("Maximum repair attempts", 1, 5, 3)
-    with c_opt2:
         auto_pr = st.checkbox(
             "Open a GitHub draft PR after verification",
             value=False,
             disabled=(source_mode == "Benchmark Presets"),
         )
-    st.caption("Repository tests run in a temporary Git workspace with the app's OS permissions; this is not process-level isolation.")
-
-run_btn = st.button("Run verified fix", type="primary", icon="🚀", width="stretch")
-st.caption("Changes are evaluated in a temporary Git workspace. A remote branch is pushed only if draft PR creation is enabled.")
+        st.caption("Tests run in a temporary Git workspace with the app's OS permissions; they are not process-isolated.")
+        run_btn = st.button("Start repair", type="primary", width="stretch")
+        if auto_pr:
+            st.caption("A remote branch and draft PR will be created only after a verified patch is ready.")
+        else:
+            st.caption("No remote branch is pushed with draft PR creation turned off.")
 
 # --- Live Streaming Pipeline Execution ---
 if run_btn:
