@@ -41,20 +41,27 @@ def localize_node(state: AgentGraphState) -> Dict:
     ]
     plan: LocalizationPlan = planner_llm.invoke(prompt)
 
-    # Compute AST blast radius for every localized symbol
+    # Compute direct and transitive impact for every localized symbol.
     blast_sections = []
     for sym in plan.target_symbols:
         info = ast_graph.get_blast_radius(sym)
         if info["definitions"] or info["callers"]:
+            ambiguity = " (AMBIGUOUS SIMPLE NAME; inspect qualified IDs)" if info["ambiguous"] else ""
             blast_sections.append(
-                f"Symbol `{sym}`:\n"
-                f"  Defined at: {info['definitions']}\n"
-                f"  Called by (Blast Radius): {info['callers']}"
+                f"Symbol `{sym}`{ambiguity}:\n"
+                f"  Definitions: {info['definitions']}\n"
+                f"  Qualified IDs: {info['symbol_ids']}\n"
+                f"  Direct callers: {info['callers']}\n"
+                f"  Transitive impacted callers: {info['impacted_callers']}\n"
+                f"  Direct callees: {info['callees']}"
             )
-    blast_context = "\n".join(blast_sections) if blast_sections else "No cross-file callers detected."
+    blast_context = "\n".join(blast_sections) if blast_sections else "No statically resolved cross-file callers detected."
 
-    # Load actual file contents with line numbers
+    # Discover related tests and include them as explicit patcher context.
+    relevant_test_files = ast_graph.get_relevant_test_files(plan.target_files)
     files_context = load_target_files(workspace, plan.target_files)
+    if relevant_test_files:
+        files_context += "\n\n=== RELATED TEST FILES ===\n" + load_target_files(workspace, relevant_test_files)
     logs.append(f"📍 [Explorer] Localized files: {plan.target_files} | Symbols: {plan.target_symbols}")
 
     return {
@@ -63,6 +70,7 @@ def localize_node(state: AgentGraphState) -> Dict:
         "localization": plan,
         "blast_radius_context": blast_context,
         "file_contents_context": files_context,
+        "relevant_test_files": relevant_test_files,
         "execution_logs": logs,
     }
 
