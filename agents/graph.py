@@ -67,6 +67,7 @@ def stream_autonomous_swe_pipeline(
             "ast_edges": [],
             "blast_radius_context": "",
             "file_contents_context": "",
+            "relevant_test_files": [],
             "localization": None,
             "candidate_a": None,
             "candidate_b": None,
