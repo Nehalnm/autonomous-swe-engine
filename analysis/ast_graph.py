@@ -188,10 +188,19 @@ class RepoASTGraph:
                         if item.module == imported and item.name == call
                     )
                 else:
-                    candidates.extend(by_module_name.get((caller.module, call), []))
+                    # Prefer the nearest lexical owner (for example, a class)
+                    # before module-level names. Otherwise duplicate method
+                    # names in different classes make self.helper() ambiguous.
+                    scoped_candidates: List[SymbolInfo] = []
                     if "." in caller.qualified_name:
                         owner = caller.qualified_name.rsplit(".", 1)[0]
-                        candidates.extend(by_qualified.get(f"{caller.module}.{owner}.{call}", []))
+                        scoped_candidates = by_qualified.get(
+                            f"{caller.module}.{owner}.{call}", []
+                        )
+                    if scoped_candidates:
+                        candidates.extend(scoped_candidates)
+                    else:
+                        candidates.extend(by_module_name.get((caller.module, call), []))
 
                     # Attribute calls such as alias.function() are collected by
                     # their terminal name. Resolve only against explicitly
